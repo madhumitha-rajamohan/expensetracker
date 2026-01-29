@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Fintech Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 p-8">
+    <div id="login-box" class="max-w-sm mx-auto bg-white p-8 rounded-xl shadow-md mt-20">
+        <h2 class="text-xl font-bold mb-4 text-center">Fintech Login</h2>
+        <input type="text" id="u" placeholder="Username" class="w-full p-2 border mb-2">
+        <input type="password" id="p" placeholder="Password" class="w-full p-2 border mb-4">
+        <button onclick="doLogin()" class="w-full bg-blue-600 text-white p-2 rounded">Enter Dashboard</button>
+    </div>
+
+    <div id="dash" class="hidden max-w-4xl mx-auto">
+        <div class="flex justify-between mb-8">
+            <h1 class="text-2xl font-bold">Welcome, <span id="user-display" class="text-blue-600"></span>!</h1>
+            <button onclick="localStorage.clear();location.reload()" class="bg-red-500 text-white px-4 py-1 rounded">Logout</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div class="bg-blue-600 text-white p-6 rounded-xl shadow-lg">
+                <p class="opacity-80">TOTAL BALANCE SPENT</p>
+                <h2 class="text-3xl font-bold">₹<span id="spent-display">0</span></h2>
+            </div>
+            <div class="md:col-span-2 bg-white p-6 rounded-xl shadow-sm flex gap-2">
+                <input id="item" placeholder="Item Name" class="border p-2 flex-1">
+                <input id="amt" type="number" placeholder="Amount" class="border p-2 w-24">
+                <button onclick="add()" class="bg-green-500 text-white px-6 rounded font-bold">Add</button>
+            </div>
+        </div>
+
+        <table class="w-full bg-white rounded-xl overflow-hidden shadow-sm">
+            <thead class="bg-slate-50 border-b">
+                <tr><th class="p-4 text-left">ITEM</th><th class="p-4 text-right">AMOUNT</th></tr>
+            </thead>
+            <tbody id="list"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const API = "http://127.0.0.1:8000";
+
+        async function doLogin() {
+            const res = await fetch(`${API}/login`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: document.getElementById('u').value, password: document.getElementById('p').value})
+            });
+            const data = await res.json();
+            if(data.access_token) {
+                localStorage.setItem('token', data.access_token);
+                load();
+            } else { alert("Login Failed!"); }
+        }
+
+        async function load() {
+            const token = localStorage.getItem('token');
+            if(!token) return;
+            const cleanToken = token.replace(/"/g, '');
+            
+            const res = await fetch(`${API}/dashboard?token=${cleanToken}`);
+            const data = await res.json();
+            
+            if(res.ok) {
+                document.getElementById('login-box').classList.add('hidden');
+                document.getElementById('dash').classList.remove('hidden');
+                document.getElementById('user-display').innerText = data.user;
+                document.getElementById('spent-display').innerText = data.total_spent || 0;
+                
+                document.getElementById('list').innerHTML = data.expenses.map(e => `
+                    <tr class="border-t">
+                        <td class="p-4">${e.item}</td>
+                        <td class="p-4 text-right font-bold text-slate-800">₹${e.amount}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        async function add() {
+            const token = localStorage.getItem('token').replace(/"/g, '');
+            const item = document.getElementById('item').value;
+            const amt = document.getElementById('amt').value;
+
+            if(!item || !amt) return alert("Fill all fields!");
+
+            await fetch(`${API}/add-expense?token=${token}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({item: item, amount: parseFloat(amt), category: "General"})
+            });
+            
+            document.getElementById('item').value = '';
+            document.getElementById('amt').value = '';
+            load();
+        }
+
+        if(localStorage.getItem('token')) load();
+    </script>
+</body>
+</html>
